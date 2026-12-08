@@ -9,6 +9,7 @@ import xml.etree.ElementTree as ET
 
 from log_and_parsing_annotations_module import log_setup, log, parse_annotations
 from extract_patches_module import extract_NC_patches, extract_cribriform_patches, get_crop_offset
+from feature_extraction_module import extract_patch_feature
 
 #PATH DECLARATIONS:
 
@@ -48,12 +49,11 @@ def extraction_slide_subset1_train_16(xml_path:str, slide_wsi_path:str, slide_ws
 if __name__ == "__main__":
 
 
-    extraction_slide_subset1_train_16("/mnt/dmif-nas/MITEL/hafsa/cribriform/annotations_Alessia/Subset1_Train_16_G4crop_pyramid.xml",
+    """extraction_slide_subset1_train_16("/mnt/dmif-nas/MITEL/hafsa/cribriform/annotations_Alessia/Subset1_Train_16_G4crop_pyramid.xml",
                                       "/mnt/dmif-nas/MITEL/challenges/AGGC22/ProMaL/slides/Subset1_Train_16.tiff",
                                       "/mnt/dmif-nas/MITEL/hafsa/cribriform/G4_regions/Subset1_Train_16_G4crop_pyramid.tiff",
                                       "/mnt/dmif-nas/MITEL/challenges/AGGC22/ProMaL/resized-masks/valid/Subset1_Train_16/G4_Mask.tif"
-                                      )
-
+                                      ) 
     # Gathering of all annotation files
     xml_files = sorted(glob.glob(os.path.join(SLIDE_ANNOTATION_PATH, "*.xml")))
 
@@ -105,7 +105,8 @@ if __name__ == "__main__":
             log(logger, msg)
             skipped_files +=1
             continue
-        
+
+        feature_file = os.path.join(OUT_DIR_SLIDE, f"patch_features_{slide_id}.pt")
 
         try:
 
@@ -124,7 +125,10 @@ if __name__ == "__main__":
 
             extract_cribriform_patches(cropped_tiff_path, polygons, OUT_DIR_CRIB, 224, 0.5, 10, 0.50, logger, slide_id)
 
-            extract_NC_patches(full_tiff_path, polygons, masks_path, OUT_DIR_NO_CRIB, 224, 0.50, 2, 0.50, 0.0, logger, slide_id, offset_x0, offset_y0) 
+            extract_NC_patches(full_tiff_path, polygons, masks_path, OUT_DIR_NO_CRIB, 224, 0.50, 2, 0.50, 0.0, logger, slide_id, offset_x0, offset_y0)
+
+            # Feature extraction
+            extract_patch_feature(OUT_DIR_CRIB, OUT_DIR_NO_CRIB, feature_file, "all", 32, "cuda") 
                
             processed_files +=1
 
@@ -136,7 +140,48 @@ if __name__ == "__main__":
 
     print(f"Number of processed slides: {processed_files}")
     print(f"Number of partially processed (only NC patches) slides: {partially_processed_files}")
-    print(f"Number of skipped slides: {skipped_files}") 
+    print(f"Number of skipped slides: {skipped_files}") """
+
+
+    #Feature Extraction phase: 
+
+    # Gathering of all annotation files
+    xml_files = sorted(glob.glob(os.path.join(SLIDE_ANNOTATION_PATH, "*.xml")))
+    
+    if not xml_files:
+        print(f"Xml files not found in {SLIDE_ANNOTATION_PATH}")
+        exit()
+
+    for annotation_file in xml_files:
+    
+        # Log setup, paths creation, checks on missing files 
+        crop_id = os.path.splitext(os.path.basename(annotation_file))[0]
+        slide_id = crop_id.replace("_G4crop_pyramid", "")
+        
+        OUT_DIR_SLIDE = os.path.join(BASE_OUT_DIR, slide_id)
+        LOG_DIR  = os.path.join(OUT_DIR_SLIDE, "log")
+        
+        logger = log_setup(LOG_DIR, f"Feature_Extraction_Slide_{slide_id}.txt")
+                
+        logger.info("=====================================")
+        logger.info(f"START FEATURE EXTRACTION: {slide_id}")
+        logger.info("=====================================")
+        
+        OUT_DIR_CRIB = os.path.join(OUT_DIR_SLIDE, "patches_crib")
+        OUT_DIR_NO_CRIB = os.path.join(OUT_DIR_SLIDE, "patches_NC")
+
+        feature_file = os.path.join(OUT_DIR_SLIDE, f"patch_features_{slide_id}.pt")
+
+        try:
+            # Feature extraction
+            extract_patch_feature(OUT_DIR_CRIB, OUT_DIR_NO_CRIB, feature_file, "all", 32, "cuda", logger) 
+        except Exception as e:
+            msg = f"Critical error in {slide_id}: {str(e)}"
+            log(logger, msg)
+
+
+ 
+    
 
 
 
